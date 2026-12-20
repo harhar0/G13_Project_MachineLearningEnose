@@ -1,0 +1,273 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[indonesian]{babel}
+\usepackage{mathptmx}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,graphicx,booktabs,tabularx,longtable,array}
+\usepackage[table]{xcolor}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\usepackage{float}
+\usepackage{pdflscape}
+
+\definecolor{biru}{RGB}{28,75,115}
+\definecolor{abu}{RGB}{245,246,248}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{1.2em}
+\renewcommand{\arraystretch}{1.2}
+
+\title{\textbf{Laporan Penugasan Teknologi Internet of Things}\\
+\large Kelas 5A -- Kelompok 13\\[0.4em]
+\normalsize Sistem IoT Terintegrasi untuk Inferensi Sensor Gas}
+\author{Kelompok 13\\Departemen Teknik Instrumentasi\\Institut Teknologi Sepuluh Nopember}
+\date{20 Desember 2026}
+
+\begin{document}
+\maketitle
+
+\begin{center}
+\textbf{Status laporan: hasil awal dan implementasi parsial berdasarkan artefak yang tersedia}
+\end{center}
+
+\begin{abstract}
+Laporan ini mendokumentasikan pekerjaan awal Kelompok 13 Kelas 5A pada penugasan Sistem IoT Terintegrasi untuk Inferensi Sensor Gas. Pekerjaan yang telah memiliki artefak terukur berfokus pada tugas P1, yaitu klasifikasi 12 kelas menggunakan himpunan data D1 \textit{Gas Sensor Array Under Flow Modulation}. Data yang digunakan terdiri atas 58 sampel, 432 fitur numerik, dan 12 label kelas. Evaluasi dilakukan menggunakan skema \textit{Leave-One-Day-Out Cross-Validation} sebanyak empat lipatan untuk mempertahankan pemisahan berdasarkan hari pengukuran. Model dasar yang digunakan adalah \textit{Logistic Regression} dengan standardisasi fitur di dalam pipeline. Berdasarkan prediksi \textit{out-of-fold}, diperoleh Macro-F1 sebesar 0,7568, \textit{balanced accuracy} sebesar 0,7528, dan akurasi sebesar 0,7931. Implementasi inferensi terkuantisasi dalam Embedded Rust untuk ESP32-S3 juga telah disiapkan pada tingkat kode. Namun, log hasil pengujian fisik papan, pengukuran latensi aktual, komunikasi MQTT, dan pembaruan OTA belum tersedia dalam arsip yang diperiksa. Oleh karena itu, bagian-bagian tersebut dinyatakan sebagai pekerjaan yang belum terverifikasi dan tidak diklaim telah berhasil.
+\end{abstract}
+
+\section{Ringkasan}
+Penugasan Teknologi IoT mengarahkan Kelas 5A untuk mengembangkan sisi \textit{edge}, mulai dari penyiapan himpunan data, pelatihan model di Python, konversi model, hingga inferensi pada ESP32-S3 menggunakan Embedded Rust. Kelompok 13 telah menyiapkan alur pengolahan D1, membangun model klasifikasi P1, menyimpan metrik evaluasi, dan menyiapkan kode inferensi serta ekspor bobot untuk perangkat.
+
+Hasil evaluasi awal memperlihatkan bahwa model dapat mengklasifikasikan sebagian besar sampel dengan performa agregat Macro-F1 0,7568 dan akurasi 0,7931. Akan tetapi, performa antarhari tidak seragam. Lipatan pengujian pada \texttt{day-3} menghasilkan Macro-F1 0,4697, lebih rendah dibandingkan lipatan hari lainnya. Hal ini menunjukkan adanya variasi karakteristik data antarhari dan memperkuat alasan penggunaan pembagian data berbasis kelompok waktu, bukan pembagian acak per baris.
+
+Artefak yang tersedia belum menunjukkan pelaksanaan seluruh rantai sistem. Secara khusus, belum ditemukan keluaran log serial dari ESP32-S3 untuk membuktikan kecocokan prediksi dan latensi, maupun implementasi aktif untuk akuisisi sensor, MQTT, dan OTA. Laporan ini dengan demikian membedakan hasil komputasi yang sudah tersimpan dari tahapan yang baru tersedia sebagai rancangan atau kode parsial.
+
+\section{Data dan Pembagiannya}
+
+\subsection{Identitas himpunan data}
+Himpunan data yang digunakan adalah \textit{Gas Sensor Array Under Flow Modulation} (D1) dari UCI Machine Learning Repository. Dataset ini memiliki DOI \texttt{10.24432/C5BG7G} dan lisensi CC BY 4.0 \cite{ziyatdinov2014uci}. Tanggal unduh yang tercatat pada kartu data kelompok adalah 20 Desember 2026. Data fitur yang dipakai adalah \texttt{features.csv}.
+
+\begin{table}[H]
+\centering
+\caption{Ringkasan karakteristik D1 berdasarkan kartu data Kelompok 13.}
+\label{tab:data}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.1cm}X}
+\toprule
+Aspek & Keterangan\\
+\midrule
+Nama dataset & Gas Sensor Array Under Flow Modulation (D1)\\
+Sumber & UCI Machine Learning Repository\\
+DOI & \texttt{10.24432/C5BG7G}\\
+Lisensi & CC BY 4.0\\
+Berkas fitur & \texttt{features.csv}\\
+Dimensi & 58 baris $\times$ 439 kolom\\
+Kolom metadata & 7 kolom: \texttt{exp}, \texttt{batch}, \texttt{ace\_conc}, \texttt{eth\_conc}, \texttt{gas}, \texttt{lab}, dan \texttt{col}\\
+Jumlah fitur masukan & 432 fitur numerik\\
+Target klasifikasi & \texttt{lab}, terdiri atas 12 kelas\\
+Pengenal kelompok & Hari pengambilan: \texttt{day-1} sampai \texttt{day-4}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Sebanyak 432 fitur numerik digunakan sebagai masukan model, sedangkan kolom \texttt{lab} digunakan sebagai target. Label tersebut merepresentasikan kombinasi jenis gas dan konsentrasi. Kolom \texttt{batch} dimanfaatkan untuk mengekstraksi pengenal hari pengukuran. Berdasarkan kartu data, distribusi sampel per hari adalah 19 sampel pada \texttt{day-1}, 20 sampel pada \texttt{day-2}, 11 sampel pada \texttt{day-3}, dan 8 sampel pada \texttt{day-4}. Jumlah keseluruhan adalah 58 sampel.
+
+\subsection{Distribusi kelas}
+Dataset mempunyai 12 kelas dengan jumlah sampel yang tidak seimbang. Kelas \texttt{air} memiliki jumlah terbanyak, yaitu 8 sampel. Sementara itu, kelas \texttt{ace-0.1-eth-1}, \texttt{ace-1}, dan \texttt{ace-1-eth-0.1} masing-masing hanya memiliki 3 sampel. Kondisi tersebut menjadi pertimbangan dalam pemilihan metrik evaluasi. Akurasi tidak digunakan sebagai satu-satunya ukuran karena dapat memberikan gambaran yang kurang representatif pada data dengan distribusi kelas tidak merata.
+
+\subsection{Protokol pembagian data}
+Pembagian data menggunakan \textit{Leave-One-Day-Out Cross-Validation} (LODO-CV) empat lipatan. Pada setiap lipatan, seluruh sampel dari satu hari dijadikan data uji, sedangkan sampel dari tiga hari lainnya digunakan sebagai data latih. Strategi ini dipilih untuk menghindari pencampuran pengukuran dari hari yang sama ke dalam data latih dan data uji.
+
+\begin{table}[H]
+\centering
+\caption{Pembagian data berdasarkan hari pengukuran.}
+\label{tab:split}
+\begin{tabular}{ccrr}
+\toprule
+Lipatan & Hari uji & Data latih & Data uji\\
+\midrule
+1 & day-1 & 39 & 19\\
+2 & day-2 & 38 & 20\\
+3 & day-3 & 47 & 11\\
+4 & day-4 & 50 & 8\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Manifes pembagian data disimpan pada \texttt{hasil/manifes\_uji.json}. Manifes mencatat dataset, target, protokol, jumlah kelas, jumlah fitur, jumlah baris, pengenal kelompok, jumlah sampel per kelompok, seed, dan waktu pembekuan. Berkas hash manifes juga tersedia dalam \texttt{hasil/manifes\_uji.json.sha256}. Kartu data menyatakan bahwa hasil hitungan sendiri sesuai dengan metadata UCI, dengan selisih nol.
+
+\section{Metode}
+
+\subsection{Prapemrosesan}
+Pembacaan data dilakukan melalui fungsi \texttt{muat\_d1} pada \texttt{src/muat.py}. Kolom metadata dipisahkan dari fitur numerik, kemudian fitur diubah menjadi array numerik bertipe \texttt{float64}. Label target diubah menjadi indeks kelas untuk kebutuhan pelatihan. Informasi hari diperoleh dengan mengekstraksi pola \texttt{day-n} dari kolom \texttt{batch}.
+
+Standardisasi fitur dilakukan menggunakan \texttt{StandardScaler} yang ditempatkan di dalam \textit{Pipeline} bersama pengklasifikasi. Dengan susunan tersebut, parameter standardisasi dipelajari dari data latih pada setiap iterasi pelatihan, kemudian diterapkan pada bagian validasi atau uji yang bersesuaian.
+
+\subsection{Model klasifikasi}
+Model yang digunakan sebagai garis dasar adalah \textit{Logistic Regression}. Empat kandidat nilai parameter regularisasi $C$ diuji, yaitu 0,01; 0,1; 1,0; dan 10,0. Nilai $C=1,0$ menghasilkan rata-rata Macro-F1 tertinggi pada hasil penyetelan yang tersimpan, yaitu 0,7000, sehingga dipilih untuk membangun model akhir. Seed yang digunakan adalah 20262027 dan batas iterasi model ditetapkan sebesar 2000.
+
+Model akhir dilatih kembali menggunakan seluruh 58 sampel D1 dan disimpan sebagai \texttt{hasil/model\_P1\_logreg.pkl}. Model tersebut kemudian menjadi sumber ekspor parameter untuk implementasi inferensi pada firmware.
+
+\subsection{Metrik evaluasi}
+Metrik utama yang digunakan adalah Macro-F1 dan \textit{balanced accuracy}, sedangkan akurasi, presisi, dan \textit{recall} per kelas digunakan sebagai metrik pendamping. Matriks kerancuan penuh disimpan dalam \texttt{hasil/matriks\_kerancuan.csv}. Nilai agregat dihitung dari prediksi \textit{out-of-fold} pada empat lipatan LODO-CV.
+
+\subsection{Lingkungan komputasi}
+Versi lingkungan yang tercatat pada \texttt{hasil/lingkungan.txt} ditunjukkan pada Tabel~\ref{tab:env}.
+
+\begin{table}[H]
+\centering
+\caption{Lingkungan perangkat lunak yang tercatat.}
+\label{tab:env}
+\begin{tabular}{lr}
+\toprule
+Komponen & Versi\\
+\midrule
+Python & 3.14.7\\
+NumPy & 2.5.5\\
+scikit-learn & 1.10.0\\
+joblib & 1.6.0\\
+Seed & 20262027\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Hasil}
+
+\subsection{Hasil evaluasi per lipatan}
+Tabel~\ref{tab:fold} menampilkan hasil evaluasi pada setiap hari uji. Nilai tersebut bersumber dari \texttt{hasil/skor\_per\_lipatan.csv} dan \texttt{hasil/metrik\_P1\_logreg.json}.
+
+\begin{table}[H]
+\centering
+\caption{Hasil klasifikasi per lipatan LODO-CV.}
+\label{tab:fold}
+\begin{tabular}{crrr}
+\toprule
+Hari uji & Macro-F1 & Balanced accuracy & Akurasi\\
+\midrule
+day-1 & 0,8333 & 0,8500 & 0,8947\\
+day-2 & 0,8303 & 0,8636 & 0,9000\\
+day-3 & 0,4697 & 0,5455 & 0,5455\\
+day-4 & 0,6667 & 0,6667 & 0,6250\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Performa terbaik terlihat pada pengujian \texttt{day-1} dan \texttt{day-2}. Sebaliknya, hasil pada \texttt{day-3} lebih rendah untuk seluruh metrik yang ditampilkan. Perbedaan ini menunjukkan bahwa pola sensor pada hari pengukuran tertentu belum tentu dapat direpresentasikan dengan tingkat keberhasilan yang sama oleh model yang dilatih menggunakan hari lainnya. Selain itu, jumlah kelas yang hadir pada data uji juga berbeda antar lipatan. Oleh sebab itu, nilai per lipatan perlu dibaca bersama informasi kelas yang hadir dan absen.
+
+\subsection{Hasil agregat out-of-fold}
+\begin{table}[H]
+\centering
+\caption{Metrik agregat prediksi out-of-fold.}
+\label{tab:agregat}
+\begin{tabular}{lr}
+\toprule
+Metrik & Nilai\\
+\midrule
+Macro-F1 & 0,7568\\
+Balanced accuracy & 0,7528\\
+Akurasi & 0,7931\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Nilai agregat tersebut dihitung dari gabungan prediksi uji pada empat lipatan, bukan dari prediksi model terhadap data latih akhir. Macro-F1 memberikan bobot yang sama terhadap setiap kelas, sedangkan \textit{balanced accuracy} memperhitungkan rata-rata sensitivitas kelas. Kedua metrik ini lebih sesuai untuk menggambarkan kinerja klasifikasi pada dataset yang memiliki distribusi kelas tidak seimbang.
+
+\subsection{Evaluasi per kelas}
+Berdasarkan \texttt{hasil/metrik\_P1\_logreg.json}, kelas \texttt{air} memperoleh presisi dan \textit{recall} masing-masing 1,0000 dengan F1-score 1,0000 dari 8 sampel. Kelas \texttt{ace-1} juga memperoleh F1-score 1,0000 dari 3 sampel. Di sisi lain, kelas \texttt{ace-0.1-eth-1} memperoleh F1-score 0,0000 karena seluruh sampel aktual pada kelas tersebut salah diklasifikasikan. Matriks kerancuan menunjukkan bahwa ketiga sampel kelas tersebut diprediksi sebagai \texttt{eth-1}. Temuan ini menjadi salah satu area yang perlu diperbaiki pada pengembangan berikutnya.
+
+\subsection{Matriks kerancuan}
+Matriks kerancuan lengkap tersedia pada berkas \texttt{hasil/matriks\_kerancuan.csv}. Baris pada matriks menyatakan kelas aktual, sedangkan kolom menyatakan kelas hasil prediksi. Nilai diagonal menunjukkan jumlah prediksi yang benar. Di luar diagonal terdapat kesalahan klasifikasi antarlabel, termasuk kesalahan seluruh sampel \texttt{ace-0.1-eth-1} menjadi \texttt{eth-1}. Matriks tersebut disimpan sebagai data numerik agar dapat diperiksa dan divisualisasikan ulang.
+
+\IfFileExists{gbr/matriks_kerancuan.pdf}{
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{gbr/matriks_kerancuan.pdf}
+\caption{Matriks kerancuan klasifikasi P1. Sumber data: \texttt{dat/matriks\_kerancuan.dat}; skrip: \texttt{gnuplot/matriks\_kerancuan.gp}.}
+\label{fig:cm}
+\end{figure}
+}{
+\noindent\colorbox{abu}{\parbox{0.96\textwidth}{\textbf{Catatan gambar:} Grafik matriks kerancuan belum disertakan karena berkas PDF hasil gnuplot belum tersedia pada arsip Kelompok 13. Data sumber tersedia pada \texttt{hasil/matriks\_kerancuan.csv}; grafik harus dibangkitkan menggunakan gnuplot sebelum penyerahan akhir.}}
+}
+
+\IfFileExists{gbr/skor_per_lipatan.pdf}{
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{gbr/skor_per_lipatan.pdf}
+\caption{Macro-F1 dan balanced accuracy per lipatan. Sumber data: \texttt{dat/skor\_per\_lipatan.dat}; skrip: \texttt{gnuplot/skor\_per\_lipatan.gp}.}
+\label{fig:fold}
+\end{figure}
+}{
+\noindent\colorbox{abu}{\parbox{0.96\textwidth}{\textbf{Catatan gambar:} Grafik metrik per lipatan belum dirender. Berkas data dan skrip gnuplot disediakan sebagai bagian dari sumber laporan dan perlu dijalankan untuk menghasilkan PDF grafik.}}
+}
+
+\section{Implementasi Inferensi pada ESP32-S3}
+
+\subsection{Ekspor parameter model}
+Berkas \texttt{tools/ekspor\_bobot.py} memuat model terlatih dan mengambil parameter standardisasi serta bobot regresi logistik. Bobot kemudian dikuantisasi menggunakan skema simetris int8 dengan satu faktor skala. Parameter yang diekspor meliputi rerata fitur, skala fitur, bobot terkuantisasi, faktor skala bobot, bias, serta daftar nama kelas. Hasil ekspor ditulis ke \texttt{firmware/src/model.rs}.
+
+\subsection{Algoritma inferensi Rust}
+Implementasi pada \texttt{firmware/src/inferensi.rs} menjalankan tiga tahap utama, yaitu standardisasi 432 fitur menggunakan rerata dan skala hasil pelatihan, perhitungan logit menggunakan bobot int8 yang dikonversi ke float32 dan faktor skala, serta fungsi softmax untuk memperoleh skor probabilitas 12 kelas. Indeks kelas dengan skor terbesar dipilih sebagai hasil klasifikasi.
+
+Struktur firmware menggunakan \texttt{esp-hal} untuk target ESP32-S3 dan memanggil fungsi inferensi terhadap vektor acuan. Pada \texttt{firmware/src/main.rs} juga terdapat rancangan pengukuran waktu inferensi sebanyak 1000 iterasi, termasuk perhitungan nilai minimum, rata-rata, median, persentil ke-95, dan maksimum. Akan tetapi, arsip yang diperiksa hanya menyediakan kode pengujian tersebut dan tidak menyertakan log serial hasil eksekusi pada papan. Oleh karena itu, kecocokan keluaran Python dan ESP32-S3 serta angka latensi aktual belum dapat dinyatakan sebagai hasil pengukuran.
+
+\subsection{Status pengujian perangkat}
+Pembuatan model dan kode inferensi telah memiliki artefak sumber. Namun, bukti pelaksanaan pengujian fisik masih perlu dilengkapi dengan log serial yang menunjukkan jumlah prediksi yang cocok dari seluruh vektor acuan, selisih maksimum skor probabilitas, dan statistik latensi. Pengujian juga perlu mencatat varian papan ESP32-S3 yang digunakan dan konfigurasi perangkat keras sesuai ketentuan panduan.
+
+\section{Pengujian dan Bukti}
+Artefak yang menjadi dasar angka dan klaim pada laporan ini dirangkum pada Tabel~\ref{tab:bukti}.
+
+\begin{longtable}{p{5.1cm}p{8.6cm}}
+\caption{Pemetaan klaim terhadap berkas bukti.}
+\label{tab:bukti}\\
+\toprule
+Berkas & Informasi yang dibuktikan\\
+\midrule
+\endfirsthead
+\toprule
+Berkas & Informasi yang dibuktikan\\
+\midrule
+\endhead
+\texttt{data/kartu\_data\_D1.md} & Identitas dataset, dimensi, distribusi kelas dan hari, serta protokol pembagian.\\
+\texttt{hasil/manifes\_uji.json} & Konfigurasi dataset, target, jumlah fitur, jumlah baris, grup, seed, dan waktu pembekuan.\\
+\texttt{hasil/manifes\_uji.json.sha256} & Hash SHA-256 manifes pengujian.\\
+\texttt{hasil/metrik\_P1\_logreg.json} & Hasil penyetelan, metrik per hari, metrik agregat out-of-fold, dan metrik per kelas.\\
+\texttt{hasil/skor\_per\_lipatan.csv} & Macro-F1, balanced accuracy, dan akurasi per lipatan.\\
+\texttt{hasil/matriks\_kerancuan.csv} & Matriks kerancuan 12 kelas.\\
+\texttt{hasil/lingkungan.txt} & Versi Python, NumPy, scikit-learn, joblib, dan seed.\\
+\texttt{hasil/model\_P1\_logreg.pkl} & Model akhir hasil pelatihan pada seluruh sampel D1.\\
+\texttt{tools/ekspor\_bobot.py} & Prosedur kuantisasi dan ekspor parameter model ke Rust.\\
+\texttt{firmware/src/inferensi.rs} & Implementasi inferensi terkuantisasi dalam Rust.\\
+\texttt{firmware/src/main.rs} & Kode uji vektor acuan dan rancangan pengukuran latensi pada ESP32-S3.\\
+\bottomrule
+\end{longtable}
+
+\section{Keterbatasan dan Butir Belum Selesai}
+
+Beberapa batasan perlu dinyatakan agar hasil tidak ditafsirkan melampaui bukti yang tersedia.
+
+\begin{enumerate}[leftmargin=2em]
+\item \textbf{Validasi silang bersarang belum dibuktikan.} Skrip \texttt{src/latih.py} memilih nilai $C$ berdasarkan skor empat lipatan LODO, kemudian melaporkan kembali performa menggunakan lipatan yang sama. Dengan demikian, skor tersebut belum merupakan estimasi evaluasi luar yang sepenuhnya independen sebagaimana skema validasi silang bersarang yang diminta panduan. Hasil agregat pada laporan ini harus diperlakukan sebagai hasil awal dan perlu dihitung ulang menggunakan pemisahan lingkar dalam dan lingkar luar yang benar.
+\item \textbf{Cakupan data terbatas pada D1.} Artefak Kelompok 13 yang diperiksa menunjukkan pekerjaan pada tugas P1/D1. Tidak terdapat keluaran pemodelan P2/D2 atau P3/D3. Hal ini tidak otomatis menjadi kekurangan apabila pembagian tugas kelompok memang P1, tetapi penetapan tugas kelompok perlu dicocokkan dengan pembagian resmi dosen.
+\item \textbf{Bukti perangkat belum tersedia.} Log serial pengujian ESP32-S3, hasil kecocokan vektor acuan, selisih skor probabilitas, serta statistik latensi p95 belum ditemukan.
+\item \textbf{Integrasi MQTT dan OTA belum terbukti.} Berkas modul \texttt{akuisisi.rs}, \texttt{jaringan.rs}, \texttt{ota.rs}, dan \texttt{telemetri.rs} pada arsip yang diperiksa belum berisi implementasi. Tidak ada log publikasi MQTT, penerimaan telemetri, penawaran OTA, verifikasi hash, konfirmasi, maupun rollback.
+\item \textbf{Grafik akhir belum tersedia.} Berkas data dan skrip gnuplot perlu dijalankan dan hasil PDF-nya disertakan. Tangkapan layar dasbor tidak dapat menggantikan grafik yang diwajibkan.
+\item \textbf{Audit nilai hilang dan hash data mentah perlu dilengkapi.} Kartu data mencatat pemeriksaan dimensi dan kecocokan metadata. Namun, ringkasan hitungan NaN/Inf dan hash masing-masing berkas sumber perlu dilampirkan secara eksplisit pada laporan final.
+\end{enumerate}
+
+\section{Pernyataan Integritas}
+Laporan ini disusun berdasarkan berkas sumber dan keluaran yang terdapat pada arsip Kelompok 13. Angka evaluasi klasifikasi diambil dari \texttt{hasil/metrik\_P1\_logreg.json}, sedangkan angka per lipatan diambil dari \texttt{hasil/skor\_per\_lipatan.csv}. Tidak ada angka hasil pengujian perangkat, MQTT, atau OTA yang ditambahkan tanpa bukti keluaran.
+
+Dataset D1 diatribusikan kepada Ziyatdinov dan Fonollosa melalui UCI Machine Learning Repository dengan DOI \texttt{10.24432/C5BG7G} dan lisensi CC BY 4.0. Penggunaan pustaka pihak ketiga dicatat melalui berkas lingkungan dan manifest dependensi proyek. Kredensial, kata sandi, token, dan kunci privat tidak dicantumkan dalam laporan.
+
+\section*{Catatan sebelum penyerahan akhir}
+Bagian yang berstatus belum terverifikasi harus diperbarui setelah pengujian benar-benar dijalankan. Khususnya, lakukan evaluasi bersarang, lengkapi bukti eksekusi ESP32-S3, dan jangan mengisi angka MQTT/OTA sebelum log pengujian tersedia. Identitas nama anggota, NRP, dosen, serta pemetaan tugas resmi kelompok juga perlu ditambahkan atau dikonfirmasi.
+
+\begin{thebibliography}{9}
+\bibitem{ziyatdinov2014uci} A. Ziyatdinov and J. Fonollosa, ``Gas Sensor Array Under Flow Modulation,'' UCI Machine Learning Repository, 2014. DOI: 10.24432/C5BG7G. [Online]. Available: https://archive.ics.uci.edu/dataset/308/gas+sensor+array+under+flow+modulation
+
+\bibitem{ziyatdinov2015} A. Ziyatdinov, J. Fonollosa, L. Fern\'andez, A. Gutierrez-G\'alvez, S. Marco, and A. Perera, ``Bio-inspired early detection through gas flow modulation in chemo-sensory systems,'' \textit{Sensors and Actuators B: Chemical}, vol. 206, pp. 538--547, 2015.
+\end{thebibliography}
+\end{document}
