@@ -1,0 +1,153 @@
+{
+  "seed": 20262027,
+  "best_C": 10.0,
+  "cv_dalam": {
+    "0.01": 0.7788398009636279,
+    "0.1": 0.7892264873334983,
+    "1.0": 0.7941439228973609,
+    "10.0": 0.8192214145146582
+  },
+  "per_batch": {
+    "B8": {
+      "jarak_batch": 1,
+      "jarak_bulan_min": 1,
+      "jarak_bulan_max": 2,
+      "kelas_absen": [],
+      "macro_f1": 0.865807143669481,
+      "balanced_accuracy": 0.8576987826987827,
+      "accuracy": 0.8945578231292517,
+      "per_kelas": {
+        "etanol": {
+          "precision": 0.96,
+          "recall": 0.8,
+          "f1": 0.8727272727272727,
+          "support": 30
+        },
+        "etilena": {
+          "precision": 1.0,
+          "recall": 0.8333333333333334,
+          "f1": 0.9090909090909091,
+          "support": 30
+        },
+        "amonia": {
+          "precision": 0.8387096774193549,
+          "recall": 0.65,
+          "f1": 0.7323943661971831,
+          "support": 40
+        },
+        "asetaldehida": {
+          "precision": 0.8857142857142857,
+          "recall": 0.9393939393939394,
+          "f1": 0.9117647058823529,
+          "support": 33
+        },
+        "aseton": {
+          "precision": 0.9032258064516129,
+          "recall": 0.9790209790209791,
+          "f1": 0.9395973154362416,
+          "support": 143
+        },
+        "toluena": {
+          "precision": 0.7391304347826086,
+          "recall": 0.9444444444444444,
+          "f1": 0.8292682926829268,
+          "support": 18
+        }
+      }
+    },
+    "B9": {
+      "jarak_batch": 2,
+      "jarak_bulan_min": 3,
+      "jarak_bulan_max": 9,
+      "kelas_absen": [],
+      "macro_f1": 0.6303576508300275,
+      "balanced_accuracy": 0.6795995835396907,
+      "accuracy": 0.6595744680851063,
+      "per_kelas": {
+        "etanol": {
+          "precision": 1.0,
+          "recall": 0.2459016393442623,
+          "f1": 0.39473684210526316,
+          "support": 61
+        },
+        "etilena": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 55
+        },
+        "amonia": {
+          "precision": 0.9252336448598131,
+          "recall": 0.99,
+          "f1": 0.9565217391304348,
+          "support": 100
+        },
+        "asetaldehida": {
+          "precision": 0.3257918552036199,
+          "recall": 0.96,
+          "f1": 0.4864864864864865,
+          "support": 75
+        },
+        "aseton": {
+          "precision": 0.9855072463768116,
+          "recall": 0.8717948717948718,
+          "f1": 0.9251700680272109,
+          "support": 78
+        },
+        "toluena": {
+          "precision": 0.3333333333333333,
+          "recall": 0.009900990099009901,
+          "f1": 0.019230769230769232,
+          "support": 101
+        }
+      }
+    },
+    "B10": {
+      "jarak_batch": 3,
+      "jarak_bulan_min": 15,
+      "jarak_bulan_max": 15,
+      "kelas_absen": [],
+      "macro_f1": 0.6131116317864339,
+      "balanced_accuracy": 0.6183333333333333,
+      "accuracy": 0.6183333333333333,
+      "per_kelas": {
+        "etanol": {
+          "precision": 0.3798140770252324,
+          "recall": 0.9533333333333334,
+          "f1": 0.5432098765432098,
+          "support": 600
+        },
+        "etilena": {
+          "precision": 0.9770354906054279,
+          "recall": 0.78,
+          "f1": 0.8674698795180723,
+          "support": 600
+        },
+        "amonia": {
+          "precision": 0.6188340807174888,
+          "recall": 0.23,
+          "f1": 0.3353584447144593,
+          "support": 600
+        },
+        "asetaldehida": {
+          "precision": 0.4986376021798365,
+          "recall": 0.305,
+          "f1": 0.3784901758014478,
+          "support": 600
+        },
+        "aseton": {
+          "precision": 0.8761904761904762,
+          "recall": 0.7666666666666667,
+          "f1": 0.8177777777777778,
+          "support": 600
+        },
+        "toluena": {
+          "precision": 0.81,
+          "recall": 0.675,
+          "f1": 0.7363636363636363,
+          "support": 600
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,4 @@
+lipatan,batch_uji,jarak_batch,jarak_bulan_min,jarak_bulan_max,macro_f1,balanced_acc,accuracy
+1,8,1,1,2,0.865807,0.857699,0.894558
+2,9,2,3,9,0.630358,0.6796,0.659574
+3,10,3,15,15,0.613112,0.618333,0.618333
