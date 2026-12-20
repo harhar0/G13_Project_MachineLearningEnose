@@ -2,21 +2,9 @@ from pathlib import Path
 import hashlib
 import re
 import numpy as np
+import pandas as pd
 
-# Pemetaan bulan dari Tabel 4.3 panduan (hlm. 10)
-BATCH_MONTHS = {
-    1: [1, 2],
-    2: [3, 4, 8, 9, 10],
-    3: [11, 12, 13],
-    4: [14, 15],
-    5: [16],
-    6: [17, 18, 19, 20],
-    7: [21],
-    8: [22, 23],
-    9: [24, 30],
-    10: [36],
-}
-NAMA_GAS = ["etanol", "etilena", "amonia", "asetaldehida", "aseton", "toluena"]
+META_COLS = ["exp", "batch", "ace_conc", "eth_conc", "gas", "lab", "col"]
 
 
 def sha256_file(path: Path) -> str:
@@ -27,86 +15,53 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def muat_d2(folder: Path):
-    # Urutkan secara numerik (batch1..batch10), bukan leksikografis (1, 10, 2)
-    files = sorted(
-        folder.rglob("batch*.dat"),
-        key=lambda p: int(re.search(r"batch(\d+)\.dat$", p.name).group(1)),
-    )
-    if len(files) != 10:
-        raise FileNotFoundError(f"Ditemukan {len(files)} berkas batch*.dat (harus 10).")
+def ekstrak_hari(batch_str: str) -> str:
+    m = re.match(r"^(day-\d+)", str(batch_str).strip())
+    return m.group(1) if m else str(batch_str).strip()
 
-    X_list, y_list, conc_list, batch_list = [], [], [], []
-    audit = []
 
-    for fp in files:
-        batch_id = int(re.search(r"batch(\d+)\.dat$", fp.name).group(1))
-        total_lines = parsed = skipped = non_finite = missing_feat = 0
+def muat_d1(csv_path: Path = Path("data/raw/d1/features.csv")):
+    if not csv_path.exists():
+        raise FileNotFoundError(f"Berkas tidak ditemukan: {csv_path}")
 
-        with fp.open("r", encoding="utf-8", errors="strict") as f:
-            for line_no, raw in enumerate(f, start=1):
-                line = raw.strip()
-                if not line or line.startswith("#"):
-                    continue
-                total_lines += 1
-                parts = line.split()
-                if ";" not in parts[0]:
-                    skipped += 1
-                    continue
-                cls_s, conc_s = parts[0].split(";", maxsplit=1)
-                cls_id = int(cls_s)  # 1..6
-                conc = float(conc_s)
+    df = pd.read_csv(csv_path)
+    feat_cols = [c for c in df.columns if c not in META_COLS]
 
-                vec = np.zeros(128, dtype=np.float64)
-                seen = 0
-                for tok in parts[1:]:
-                    idx_s, val_s = tok.split(":", maxsplit=1)
-                    idx = int(idx_s)
-                    if not (1 <= idx <= 128):
-                        raise ValueError(f"{fp.name}:{line_no} indeks di luar 1..128: {idx}")
-                    vec[idx - 1] = float(val_s)
-                    seen += 1
+    X = df[feat_cols].to_numpy(dtype=np.float64)
+    y_lab = df["lab"].to_numpy()
+    y_gas = df["gas"].astype(str).to_numpy()
+    batch = df["batch"].astype(str).to_numpy()
+    day = np.array([ekstrak_hari(b) for b in batch])
 
-                if seen != 128:
-                    missing_feat += 1
-                if not np.isfinite(vec).all() or not np.isfinite(conc):
-                    non_finite += 1
-                    skipped += 1
-                    continue
+    nan_count = int(np.isnan(X).sum())
+    inf_count = int(np.isinf(X).sum())
+    meta_nan = int(df[META_COLS].isna().sum().sum())
 
-                X_list.append(vec)
-                y_list.append(cls_id - 1)  # 0..5 sesuai Listing A.1 (label_idx)
-                conc_list.append(conc)
-                batch_list.append(batch_id)
-                parsed += 1
-
-        audit.append({
-            "file": fp.name,
-            "batch": batch_id,
-            "sha256": sha256_file(fp),
-            "total_lines": total_lines,
-            "parsed": parsed,
-            "skipped": skipped,
-            "non_finite": non_finite,
-            "sparse_rows_lt_128": missing_feat,
-        })
-
-    return (
-        np.vstack(X_list),
-        np.array(y_list, dtype=np.int64),
-        np.array(conc_list, dtype=np.float64),
-        np.array(batch_list, dtype=np.int64),
-        audit,
-    )
+    audit = {
+        "file": csv_path.as_posix(),
+        "sha256": sha256_file(csv_path),
+        "n_rows": int(df.shape[0]),
+        "n_cols": int(df.shape[1]),
+        "n_features": int(len(feat_cols)),
+        "meta_cols": META_COLS,
+        "nan_features": nan_count,
+        "inf_features": inf_count,
+        "nan_meta": meta_nan,
+    }
+    return df, X, y_lab, y_gas, batch, day, feat_cols, audit
 
 
 if __name__ == "__main__":
-    X, y, conc, batch, audit = muat_d2(Path("data/raw/d2"))
-    print(f"Total terbaca: {len(y)} baris x {X.shape[1]} fitur")
-    for row in audit:
-        b = row["batch"]
-        mask = batch == b
-        vals, cnts = np.unique(y[mask] + 1, return_counts=True)
-        dist = dict(zip(vals.tolist(), cnts.tolist()))
-        print(f"B{b:02d} ({row['file']}): parsed={row['parsed']}, skip={row['skipped']}, "
-              f"sparse={row['sparse_rows_lt_128']}, kelas={dist}")
+    df, X, y_lab, y_gas, batch, day, feat_cols, audit = muat_d1()
+    print(f"Berkas       : {audit['file']}")
+    print(f"SHA-256      : {audit['sha256']}")
+    print(f"Dimensi      : {audit['n_rows']} baris x {audit['n_cols']} kolom ({audit['n_features']} fitur)")
+    print(f"NaN / Inf    : fitur_nan={audit['nan_features']}, fitur_inf={audit['inf_features']}, meta_nan={audit['nan_meta']}")
+    print("\nDistribusi kolom 'batch' (dan hari):")
+    print(pd.crosstab(batch, day))
+    print("\nDistribusi kolom 'gas':")
+    print(df["gas"].value_counts().sort_index().to_dict())
+    print("\nDistribusi kolom 'lab' (12 kelas) vs 'gas':")
+    print(df.groupby(["lab", "gas", "ace_conc", "eth_conc"]).size().reset_index(name="jumlah").to_string(index=False))
+    print("\nDistribusi 'lab' per hari:")
+    print(pd.crosstab(df["lab"], day))

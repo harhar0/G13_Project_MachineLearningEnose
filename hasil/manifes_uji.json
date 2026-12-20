@@ -1,0 +1,20 @@
+﻿{
+  "schema_version": "1.0",
+  "dataset": "D1",
+  "dataset_doi": "10.24432/C5BG7G",
+  "protokol": "leave-one-day-out-cv",
+  "target": "lab",
+  "jumlah_kelas": 12,
+  "jumlah_fitur": 432,
+  "jumlah_baris_total": 58,
+  "grup": ["day-1", "day-2", "day-3", "day-4"],
+  "jumlah_per_grup": {
+    "day-1": 19,
+    "day-2": 20,
+    "day-3": 11,
+    "day-4": 8
+  },
+  "seed": 20262027,
+  "dibekukan_pada": "2026-12-20T19:04:49Z",
+  "catatan": "Jumlah baris & distribusi dari hasil hitungan src/muat.py (58 baris, 432 fitur)."
+}
