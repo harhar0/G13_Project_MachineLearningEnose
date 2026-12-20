@@ -1,0 +1,12 @@
+﻿data/raw/*
+!data/raw/.gitkeep
+*.env
+*.pem
+*.key
+target/
+__pycache__/
+*.pyc
+dok/*.aux
+dok/*.log
+dok/*.bbl
+dok/*.blg
