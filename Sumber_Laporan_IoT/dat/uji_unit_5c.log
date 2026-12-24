@@ -1,0 +1,13 @@
+running 9 tests
+test ingest::tests::cek_label_sesuai_dan_pelanggaran ... ok
+test ingest::tests::muatan_sah_lolos ... ok
+test ingest::tests::raw_panjang_kanal_harus_sama ... ok
+test ingest::tests::t_ing_01_bukan_json ... ok
+test ingest::tests::t_ing_03_medan_hilang_beserta_nama ... ok
+test ingest::tests::t_ing_02_versi_tidak_dikenal ... ok
+test ingest::tests::t_ing_04_device_id_beda_dari_topik ... ok
+test ingest::tests::t_ing_05_terlalu_besar ... ok
+test ingest::tests::tipe_salah_dan_aturan_klasifikasi ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

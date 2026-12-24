@@ -1,0 +1,344 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[indonesian]{babel}
+\usepackage{mathptmx}
+\usepackage[scaled=0.88]{helvet}
+\usepackage{courier}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,graphicx,booktabs,tabularx,longtable,array,float,caption}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\usepackage{pdfpages}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.4em}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.15}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\emergencystretch=3em
+\input{nilai}
+\makeatletter\newcommand{\isitabel}[1]{\@@input #1 }\makeatother
+
+\begin{document}
+\begin{titlepage}
+\centering
+\vspace*{2cm}
+{\Large\bfseries LAPORAN PENUGASAN TEKNOLOGI IoT\par}
+\vspace{1cm}
+{\LARGE\bfseries Sistem IoT Terintegrasi untuk Inferensi Sensor Gas\par}
+\vspace{0.4cm}
+{\large Inferensi Tepi pada ESP32-S3 dan Platform Cloud\par}
+\vspace{1.5cm}
+{\large Kelas 5A Kelompok 13 \quad\&\quad Kelas 5C Kelompok 3\par}
+\vspace{1cm}
+\begin{tabular}{|c|L{6.5cm}|L{2.8cm}|L{3cm}|}
+\hline
+\textbf{No.} & \textbf{Nama} & \textbf{NRP} & \textbf{Kelompok}\\ \hline
+1 & Wisnu Dwipayana & 2042241002 & 5A -- 13\\ \hline
+2 & Harri Raditya A & 2042241038 & 5A -- 13\\ \hline
+3 & Muhammad Azhar Reza Faishal & 2042211109 & 5C -- 3\\ \hline
+4 & Annisaa Zulfa Ahsanah & 2042241040 & 5C -- 3\\ \hline
+\end{tabular}
+\vfill
+Dosen Pengampu: Ahmad Radhy, S.Si., M.Si\par
+Departemen Teknik Instrumentasi\par
+Institut Teknologi Sepuluh Nopember\par
+Semester Ganjil 2026/2027\par
+Desember 2026
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+\section{Ringkasan}
+Laporan gabungan ini mendokumentasikan pekerjaan sisi tepi (Kelas 5A Kelompok 13, Bagian I), sisi platform (Kelas 5C Kelompok 3, Bagian II), dan integrasinya (Bagian III). Kelompok 13 mengerjakan tugas P1, yaitu klasifikasi 12 kelas campuran gas dari himpunan data D1 \cite{uciD1,ziyatdinov2015}. Model regresi logistik dievaluasi dengan \textit{Leave-One-Day-Out} (empat lipatan) dan menghasilkan Macro-F1 \textit{out-of-fold} \oofF, \textit{balanced accuracy} \oofB, dan akurasi \oofA. Bobot model telah dikuantisasi ke int8 dan diekspor otomatis ke firmware Rust \texttt{no\_std}. Selain itu tersedia firmware kedua berbasis ESP-IDF yang membaca sensor, mengirim telemetri ke ThingsBoard melalui MQTT, dan melakukan pembaruan OTA.
+
+Tabel~\ref{tab:status} merangkum statusnya. Kedua firmware masih terpisah: firmware telemetri belum menjalankan inferensi. Arsip juga belum memuat log serial atau rekaman uji perangkat, sehingga tidak ada hasil uji papan yang diklaim pada laporan ini.
+
+Kelas 5C membangun platform penerimaan data MQTT, pembaruan OTA, dasbor, dan laporan otomatis. Platform itu diuji dengan perangkat tiruan, belum dengan ESP32-S3 fisik.
+
+\begin{table}[H]
+\centering
+\caption{Status pekerjaan menurut bukti di arsip.}\label{tab:status}
+\begin{tabularx}{\textwidth}{L{5.2cm}Y}
+\toprule
+Bagian & Status\\
+\midrule
+Kartu data, pelatihan, metrik D1 & Selesai, berkas keluaran tersedia\\
+Ekspor bobot int8 ke Rust & Selesai, berkas hasil bangkitan tersedia\\
+Uji vektor acuan dan latensi di papan & Kode tersedia, log belum ada\\
+Telemetri MQTT dan OTA & Kode tersedia; menurut README berjalan, log belum ada\\
+Sensor gas lewat ADS1115 & Belum diuji (modul belum terpasang, menurut README)\\
+Integrasi inferensi dengan telemetri dan OTA & Belum\\
+Platform 5C (penerimaan, OTA, dasbor) & Ada kode; 9 uji unit lulus; diuji dengan perangkat tiruan\\
+Integrasi 5A--5C dengan papan fisik & Belum\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\part{Sisi Tepi --- Kelas 5A Kelompok 13}
+\section{Data dan Pembagiannya}
+\subsection{Kartu data ringkas}
+D1 berasal dari UCI Machine Learning Repository (DOI \texttt{10.24432/C5BG7G}, lisensi CC BY 4.0, diunduh 20 Desember 2026). Berkas \texttt{features.csv} berisi 58 baris dan 439 kolom: 7 kolom metadata (\texttt{exp}, \texttt{batch}, \texttt{ace\_conc}, \texttt{eth\_conc}, \texttt{gas}, \texttt{lab}, \texttt{col}) dan 432 fitur numerik. Targetnya kolom \texttt{lab} (12 kelas). Sumber: \texttt{data/kartu\_data\_D1.md}.
+
+Hash SHA-256 yang tercatat pada \texttt{data/checksums.sha256} adalah:
+\begin{quote}\small
+\texttt{features.csv}:\\ \texttt{2bb992aded17f698e84dc34c86dfdb17e7bdbae64ae7ef60d8c3eb47e494f7a7}\\
+\texttt{rawdata.csv.gz}:\\ \texttt{ed2aae124aa733fd475af0ede16431252103e15644fb43d519bb322800c3925d}
+\end{quote}
+Berkas data mentah tidak disertakan dalam arsip, sehingga kedua hash tersebut tidak diperiksa ulang saat laporan disusun. Kartu data menyebut hash arsip \texttt{.zip} juga tersimpan, tetapi berkas hash hanya memuat dua entri di atas.
+
+\subsection{Distribusi kelas}
+Kelas \texttt{air} paling banyak (8 sampel). Kelas paling jarang adalah \texttt{ace-0.1-eth-1}, \texttt{ace-1}, dan \texttt{ace-1-eth-0.1} (masing-masing 3 sampel). Panduan menyoroti kelas air sebagai kelas yang ``hanya'' memiliki 8 sampel, padahal pada hitungan kelompok kelas tersebut justru yang terbanyak. Jumlah baris (58), kelas (12), sampel \texttt{air} (8), dan hari (4) sesuai dengan metadata.
+
+\subsection{Protokol pembagian}
+Unit pembagian adalah hari pengukuran, diekstrak dari kolom \texttt{batch}. Panduan menggambarkan lima lipatan menurut lima batch (19, 10, 10, 11, 8), sedangkan kelompok memakai empat lipatan menurut hari (19, 20, 11, 8). Perbedaan ini merupakan penyimpangan dari protokol panduan. Alasan kelompok adalah agar pengukuran dari hari yang sama tidak muncul di sisi latih dan uji sekaligus.
+
+\begin{table}[H]
+\centering
+\caption{Lipatan \textit{Leave-One-Day-Out}. Sumber: \texttt{hasil/skor\_per\_lipatan.csv}.}
+\begin{tabular}{ccrrr}
+\toprule
+Lipatan & Hari uji & Latih & Uji & Kelas absen di uji\\
+\midrule
+1 & day-1 & 39 & 19 & 2\\
+2 & day-2 & 38 & 20 & 1\\
+3 & day-3 & 47 & 11 & 1\\
+4 & day-4 & 50 & 8 & 6\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Kelas yang absen adalah: day-1 (\texttt{ace-0.1-eth-1}, \texttt{ace-1-eth-0.1}); day-2 (\texttt{ace-1-eth-0.1}); day-3 (\texttt{ace-0.1-eth-1}); day-4 (\texttt{ace-0.1-eth-0.1}, \texttt{ace-0.3-eth-0.1}, \texttt{ace-1}, \texttt{air}, \texttt{eth-0.3}, \texttt{eth-1}). Macro-F1 per lipatan hanya dihitung atas kelas yang hadir.
+
+\subsection{Manifes uji}
+Manifes \path{hasil/manifes_uji.json} mencatat protokol, jumlah per hari, seed 20262027, dan waktu pembekuan 2026-12-20T19:04:49Z. \textbf{Hash-nya tidak cocok.} Berkas \texttt{.sha256} mencatat \texttt{5c407917\ldots960557a}, sedangkan hash berkas di arsip adalah\newline \texttt{bfe4a63b\ldots abc23bfa8}. Arsip juga tidak memuat riwayat commit, sehingga urutan pembekuan sebelum penyetelan belum dapat dibuktikan [PERLU VERIFIKASI].
+
+\section{Metode}
+\subsection{Pra-pemrosesan}
+Kelompok memakai fitur siap pakai pada \texttt{features.csv}, bukan membangun fitur dari sinyal mentah. Menurut kartu data, fitur tersebut berasal dari normalisasi terhadap garis dasar, median filter, dan tapis Butterworth orde 3 (0,01--0,07 Hz) atas 13 siklus pernapasan pertama. Standardisasi (\texttt{StandardScaler}) ditempatkan di dalam \textit{pipeline}, sehingga rerata dan simpangan baku hanya dipelajari dari lipatan latih (\texttt{src/latih.py}).
+
+\subsection{Model dan penyetelan}
+Model yang dipakai adalah regresi logistik (maksimum 2000 iterasi, seed 20262027) dengan empat kandidat $C\in\{0{,}01;\,0{,}1;\,1;\,10\}$. Nilai $C=1$ dipilih karena rerata Macro-F1 lipatannya tertinggi (Tabel~\ref{tab:kandidat}). Model akhir dilatih pada seluruh 58 sampel dan disimpan sebagai \texttt{hasil/model\_P1\_logreg.pkl}. Regresi logistik berperan sebagai garis dasar sekaligus model akhir; belum ada model lain sebagai pembanding.
+
+\begin{table}[H]
+\centering\small
+\caption{Rerata $\pm$ simpangan antar-lipatan tiap kandidat. Sumber: \texttt{hasil/metrik\_P1\_logreg.json}.}\label{tab:kandidat}
+\begin{tabular}{rccc}
+\toprule
+$C$ & Macro-F1 & Balanced accuracy & Akurasi\\
+\midrule
+\isitabel{dat/kandidat_tabel.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Lingkungan}
+Pelatihan memakai Python 3.14.7, NumPy 2.5.5, scikit-learn 1.10.0, dan joblib 1.6.0. Versi tersebut tercatat pada \path{hasil/lingkungan.txt}.
+
+\section{Hasil}
+\subsection{Metrik per lipatan}
+\begin{table}[H]
+\centering
+\caption{Hasil per hari uji ($C=1$). Sumber: \texttt{hasil/skor\_per\_lipatan.csv}.}
+\begin{tabular}{crrr}
+\toprule
+Hari uji & Macro-F1 & Balanced accuracy & Akurasi\\
+\midrule
+day-1 & 0,8333 & 0,8500 & 0,8947\\
+day-2 & 0,8303 & 0,8636 & 0,9000\\
+day-3 & 0,4697 & 0,5455 & 0,5455\\
+day-4 & 0,6667 & 0,6667 & 0,6250\\
+\midrule
+Rerata & \meanF & \meanB & \meanA\\
+Simpangan & \stdF & \stdB & \stdA\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Gabungan prediksi \textit{out-of-fold} atas 58 sampel menghasilkan Macro-F1 \oofF, \textit{balanced accuracy} \oofB, dan akurasi \oofA. Hari \texttt{day-3} jelas paling sulit. Dugaan yang masuk akal adalah perbedaan kondisi pengukuran antarhari, tetapi dugaan ini belum diuji.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{gbr/skor_per_lipatan.pdf}
+\caption{Skor per lipatan. Data: \texttt{dat/skor\_per\_lipatan.dat}; skrip: \texttt{gnuplot/skor\_per\_lipatan.gp}. Seri ``bersarang'' dijelaskan pada Subbagian~\ref{sec:nested}.}
+\end{figure}
+
+\subsection{Metrik per kelas dan matriks kerancuan}
+\begin{table}[H]
+\centering\small
+\caption{Presisi, \textit{recall}, dan F1 \textit{out-of-fold}. Sumber: \texttt{hasil/metrik\_P1\_logreg.json}.}
+\begin{tabular}{lrrrr}
+\toprule
+Kelas & Presisi & Recall & F1 & $n$\\
+\midrule
+\isitabel{dat/kelas_tabel.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{gbr/f1_per_kelas.pdf}
+\caption{F1 per kelas. Data: \texttt{dat/per\_kelas.dat}; skrip: \texttt{gnuplot/f1\_per\_kelas.gp}.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{gbr/matriks_kerancuan.pdf}
+\caption{Matriks kerancuan \textit{out-of-fold}. Data: \texttt{dat/matriks\_kerancuan.dat}; skrip: \texttt{gnuplot/matriks\_kerancuan.gp}.}
+\end{figure}
+
+Ketiga sampel \texttt{ace-0.1-eth-1} diprediksi sebagai \texttt{eth-1}, sehingga F1 kelas tersebut nol. Salah satu dugaan penyebabnya adalah respons etanol 1 pada campuran tersebut jauh lebih dominan daripada aseton 0,1. Dugaan ini belum diuji. Kelas \texttt{air} dan \texttt{ace-1} dikenali seluruhnya.
+
+\subsection{Analisis tambahan: validasi silang bersarang}\label{sec:nested}
+Pada skrip asli, $C$ dipilih memakai lipatan yang sama dengan lipatan pelaporan, sehingga skornya cenderung optimistis. Saat laporan disusun, evaluasi diulang secara bersarang dengan \texttt{tools/analisis\_tambahan.py}: $C$ dipilih hanya dari tiga hari latih (lingkar dalam), lalu diuji pada hari keempat. Masukannya \texttt{vektor\_acuan.csv} (salinan 58 sampel dalam presisi float32), dengan scikit-learn 1.9.1. Untuk $C=1$, skrip ini mereproduksi angka \textit{out-of-fold} asli.
+
+\begin{table}[H]
+\centering
+\caption{Validasi bersarang. Sumber: \texttt{dat/analisis\_tambahan.json}.}
+\begin{tabular}{lrrrr}
+\toprule
+Hari uji & $C$ terpilih & Macro-F1 & Bal. acc. & Akurasi\\
+\midrule
+\isitabel{dat/nested_tabel.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+Skor \textit{out-of-fold} bersarang adalah Macro-F1 \nestF, \textit{balanced accuracy} \nestB, dan akurasi \nestA\ (rerata Macro-F1 lipatan $\nestmF\pm\nestsF$). Sesuai panduan, angka bersarang inilah yang sebaiknya dipakai sebagai perkiraan kinerja.
+
+\section{Implementasi pada ESP32-S3}
+\subsection{Kuantisasi dan ekspor bobot}
+\texttt{tools/ekspor\_bobot.py} membangkitkan \texttt{firmware/src/model.rs} dengan bobot int8 simetris berskala tunggal, sedangkan masukan, rerata, skala, dan bias tetap float32. Bobot berukuran 5.184 byte dan seluruh konstanta model 8.692 byte. SHA-256 berkas model yang tercatat di \texttt{model.rs} cocok dengan \texttt{model\_P1\_logreg.pkl}:
+\begin{quote}\small\texttt{8dd2981d95d0d600d1b84aed28e4c008a2090d919dd84b9285f7a2d76cddb495}\end{quote}
+Anggaran memori belum ditetapkan.
+
+\begin{table}[H]
+\centering\small
+\caption{Dampak kuantisasi. Metrik pada 58 sampel \emph{latih} model akhir, hanya untuk membandingkan kesetaraan, bukan kinerja generalisasi.}
+\begin{tabularx}{\textwidth}{Yccc}
+\toprule
+Besaran & Python f32 & Simulasi int8 & Papan int8\\
+\midrule
+Prediksi benar & 58/58 & \cocoklatih/58 & belum diuji\\
+Beda label terhadap f32 & -- & \bedalabel & belum diuji\\
+Selisih probabilitas maks. & -- & \probmaks & belum diuji\\
+Waktu inferensi p95 & -- & -- & belum diukur\\
+\bottomrule
+\end{tabularx}
+\end{table}
+Sumber: \texttt{hasil/vektor\_acuan.csv}. Perhitungan ulang dari konstanta di \texttt{model.rs} dengan NumPy juga menghasilkan label yang sama dengan kolom simulasi int8. Ini bukan pengujian kode Rust di papan.
+
+\subsection{Firmware inferensi (\texttt{firmware/})}
+Jalur yang dipakai adalah \texttt{no\_std} dengan \texttt{esp-hal} 1.3.0, \texttt{libm} 0.2.16, dan \texttt{esp-println} 0.19.0. Fungsi \texttt{prediksi} melakukan standardisasi, menghitung logit $z_k = s\sum_j W^{q}_{kj}\tilde{x}_j + b_k$, lalu \textit{softmax} dan \textit{argmax}. \texttt{main.rs} menjalankan 58 vektor acuan dan 1000 pengulangan inferensi untuk mencatat minimum, rerata, median, p95, dan maksimum melalui serial. Log keluarannya belum disertakan. Jumlah vektor (58) masih di bawah syarat 100, seluruhnya juga dipakai melatih model akhir, dan ambang selisih belum dinyatakan.
+
+\subsection{Firmware telemetri dan OTA (\texttt{enose/})}
+Firmware ini memakai \texttt{std} di atas ESP-IDF (\texttt{esp-idf-svc} 0.51.0). Alokasi perangkat kerasnya: DHT22 pada GPIO10; dua ADS1115 (alamat 0x48 dan 0x49) pada I2C SDA GPIO8 dan SCL GPIO9, 400 kHz; delapan sensor gas (MQ-6, MQ-135, MQ-3, MQ-7, TGS2611, TGS2602, TGS2600, TGS2620). DHT22 dibaca tiap 2 detik, sensor gas tiap 1 detik, dan telemetri dikirim tiap 5 detik ke ThingsBoard dengan QoS 1. Menurut README, ADS1115 belum terpasang sehingga bacaan gas bernilai 0,0.
+
+Larik ini berbeda jenis dan jumlahnya dari 16 sensor Figaro pada D1, serta tidak menghasilkan 432 fitur termodulasi aliran. Karena itu model D1 tidak dapat langsung dipakai pada pembacaan langsung, dan angka pada bagian Hasil bukan akurasi pengenalan gas nyata.
+
+Alur OTA: perangkat menerima atribut \texttt{fw\_*}, memeriksa judul, versi, algoritma, dan ukuran (maksimum 1800 KB), mengunduh potongan 4096 byte (tenggat 15 detik, tiga percobaan), menulis ke slot pasif, memverifikasi SHA-256, lalu \textit{restart}. Status yang dilaporkan: \texttt{DOWNLOADING}, \texttt{DOWNLOADED}, \texttt{VERIFIED}, \texttt{UPDATING}, \texttt{UPDATED}, atau \texttt{FAILED}. Catatan NVS \texttt{tried\_ver} mencegah unduhan berulang. \textit{Rollback} bootloader diaktifkan, dan firmware ditandai valid setelah berjalan 20 detik. Tata letak partisi (\texttt{enose/partitions.csv}) memuat \texttt{ota\_0} dan \texttt{ota\_1} masing-masing 1800 KB.
+
+README menyatakan WiFi, MQTT, DHT22, dan OTA berjalan (teruji sampai versi 0.8.0). Log serial atau rekaman pendukungnya tidak ada di arsip [PERLU VERIFIKASI]. Kode saat ini berversi 0.9.0 dengan \texttt{BUILD\_TAG} masih \texttt{ota-test-0.8.0}.
+
+\subsection{Kesenjangan terhadap kontrak panduan}
+\begin{table}[H]
+\centering\small
+\caption{Perbandingan implementasi dengan kontrak MQTT dan OTA.}
+\begin{tabularx}{\textwidth}{L{3cm}YY}
+\toprule
+Aspek & Panduan & Implementasi\\
+\midrule
+Topik & \texttt{iot5/\{tenant\}/\ldots} (ThingsBoard boleh, dengan pemetaan) & Topik baku ThingsBoard \texttt{v1/devices/me/*}, \texttt{v2/fw/*}\\
+Medan muatan & \texttt{schema\_version}, \texttt{msg\_id}, \texttt{ts}, \texttt{mode}, \texttt{synthetic}, dll. & Belum ada; hanya nilai sensor, \texttt{uptime\_ms}, \texttt{build\_tag}\\
+Pesan wasiat & Wajib & Belum ada\\
+TLS & Dipakai bila broker mendukung & Belum (port 1883)\\
+Keadaan OTA & Sepuluh keadaan & Status gaya ThingsBoard\\
+Penurunan versi & Ditolak & Hanya memeriksa versi berbeda\\
+Uji mandiri & Sensor, inferensi, jaringan & Hanya berjalan 20 detik\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\input{bagian5c}
+
+\part{Integrasi dan Penutup}
+\input{integrasi}
+
+\section{Pengujian dan Bukti Kelas 5A}
+\begin{small}
+\begin{longtable}{L{2.1cm}L{4.6cm}L{5.6cm}L{1.6cm}}
+\caption{Matriks pengujian Kelas 5A.}\\
+\toprule Kode & Yang diuji & Bukti / catatan & Status\\ \midrule \endfirsthead
+\toprule Kode & Yang diuji & Bukti / catatan & Status\\ \midrule \endhead
+\bottomrule \endfoot
+T-DAT-01 & Hash cocok dua kali periksa & \texttt{data/checksums.sha256}, baru satu catatan & BELUM\\
+T-DAT-02 & Jumlah baris dihitung sendiri & \texttt{data/kartu\_data\_D1.md} & LULUS\\
+T-DAT-03 & Distribusi kelas & \texttt{data/kartu\_data\_D1.md} & LULUS\\
+T-VAL-01 & Grup tidak di kedua sisi & \texttt{src/latih.py} (pemisahan per hari) & LULUS\\
+T-VAL-02 & Manifes sebelum penyetelan & Tanpa riwayat commit; hash tidak cocok & BELUM\\
+T-VAL-03 & Skala dari lipatan latih & \texttt{src/latih.py}; uji unit belum ada & BELUM\\
+T-VAL-04 & Dapat diulang & Satu berkas metrik dari skrip asli & BELUM\\
+T-MOD-01 & Garis dasar dibandingkan & Hanya regresi logistik & BELUM\\
+T-MOD-02 & Metrik per lipatan & \texttt{hasil/skor\_per\_lipatan.csv} & LULUS\\
+T-MOD-03 & Di bawah anggaran memori & Anggaran belum dinyatakan & BELUM\\
+T-INF-01/02 & 100 vektor, kasus batas & 58 vektor; belum dijalankan di papan & BELUM\\
+T-INF-03 & Latensi 1000 pengulangan & Kode ada, log belum ada & BELUM\\
+T-MQTT-01--03, 05, 06 & Telemetri sesuai kontrak & Belum ada rekaman dari perangkat; lihat Bagian III & BELUM\\
+T-OTA-01--07 & Pembaruan dan \textit{rollback} & Belum ada log \texttt{ota\_status} & BELUM\\
+T-RPL-01 & Mode replay & Belum ada \texttt{replay\_hasil.csv} & BELUM\\
+T-LIV-01 & Mode live & Belum ada \texttt{live\_rekaman.csv} & BELUM\\
+\end{longtable}
+\end{small}
+
+\input{matriks5c}
+
+\section{Keterbatasan dan Butir Belum Selesai}
+Data D1 sangat kecil (58 sampel, 12 kelas), sehingga satu sampel dapat mengubah skor lipatan secara nyata. Butir yang masih terbuka adalah sebagai berikut.
+\begin{itemize}
+\item Menggabungkan inferensi ke firmware telemetri dan OTA.
+\item Menjalankan uji papan dengan minimal 100 vektor dan menyimpan log latensi.
+\item Memasang ADS1115, menjalankan mode replay dan live, serta mencatat kalibrasi (berkas \path{dok/catatan_kalibrasi.md} masih kosong).
+\item Menyesuaikan muatan MQTT dan mesin keadaan OTA dengan kontrak, lalu menguji T-OTA-01--07.
+\item Memperbaiki hash manifes dan menyertakan riwayat commit.
+\item Melengkapi \texttt{enose/.cargo/config.toml} yang disebut README tetapi tidak ada di arsip.
+\item Melengkapi butir K2 dan K6 pada kartu data.
+\item Kelas 5C: menyertakan berkas yang dirujuk laporannya tetapi belum ada di arsip (Subbagian~\ref{sec:cek5c}).
+\end{itemize}
+Daftar [PERLU VERIFIKASI]: (1) urutan pembekuan manifes, karena tidak ada riwayat commit dan hash tidak cocok; (2) keberhasilan WiFi, MQTT, DHT22, dan OTA, karena tidak ada log; (3) hasil uji 5C yang skripnya atau keluarannya tidak ada di arsip (Subbagian~\ref{sec:cek5c}).
+
+\section{Pernyataan Integritas}
+\begin{enumerate}
+\item Pembagian kerja sebenarnya: \dotfill\par\dotfill
+\item Angka kinerja pada laporan berasal dari berkas keluaran yang disebutkan; analisis tambahan ditandai pada Subbagian~\ref{sec:nested}.
+\item Pekerjaan yang belum selesai tercantum pada bab sebelumnya.
+\item Butir [PERLU VERIFIKASI] tercantum beserta alasannya.
+\item Arsip kode 5A yang diperiksa \textbf{masih memuat kredensial} (pada sumber firmware dan berkas \texttt{.env} backend). Kredensial tersebut harus diganti dan dihapus sebelum penyerahan. Laporan ini tidak mencantumkan nilainya. Pada arsip 5C tidak ditemukan kredensial nyata (hanya token uji pada skrip), tetapi riwayat commit tidak tersedia untuk diperiksa.
+\end{enumerate}
+
+\vspace{0.5cm}
+Tanda tangan anggota:\par\vspace{2cm}
+\rule{3.5cm}{0.4pt}\hfill\rule{3.5cm}{0.4pt}\hfill\rule{3.5cm}{0.4pt}\hfill\rule{3.5cm}{0.4pt}
+
+\bibliographystyle{IEEEtran}
+\bibliography{referensi}
+
+\appendix
+\section{Tangkapan Layar Dasbor (Bukti Antarmuka)}
+Gambar berikut hanya bukti bahwa antarmuka ada, bukan grafik hasil. Data perangkat \texttt{kelas-a-sim} bertanda sintetis, sehingga angka latensinya bukan latensi ESP32-S3.
+\begin{figure}[H]\centering
+\includegraphics[width=0.49\textwidth]{gbr/dash_status.png}\hfill\includegraphics[width=0.49\textwidth]{gbr/dash_penerimaan.png}
+\caption{Kiri: status perangkat dan hasil inferensi. Kanan: penghitung penerimaan dan surat mati.}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=0.49\textwidth]{gbr/dash_ota.png}\hfill\includegraphics[width=0.49\textwidth]{gbr/dash_progres.png}
+\caption{Kiri: registri firmware. Kanan: progres kampanye OTA.}
+\end{figure}
+
+\section{Laporan Asli Kelas 5C}
+Halaman-halaman berikut adalah laporan sementara Kelas 5C sebagaimana diserahkan (bahasa Inggris, tidak diubah). Grafik di dalamnya berasal dari data sintetis dan berkas \texttt{.gp}/\texttt{.dat}-nya tidak ada di arsip.
+\includepdf[pages=-,pagecommand={\thispagestyle{plain}},scale=0.92]{lampiran/laporan_5C_asli.pdf}
+\end{document}

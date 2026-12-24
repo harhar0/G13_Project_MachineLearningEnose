@@ -1,0 +1,21 @@
+\section{Matriks Pengujian Kelas 5C}
+\begin{small}
+\begin{longtable}{L{2.3cm}L{9.6cm}L{1.6cm}}
+\caption{Status menurut bukti yang tersedia.}\\
+\toprule Kode & Bukti / catatan & Status\\ \midrule \endfirsthead
+\toprule Kode & Bukti / catatan & Status\\ \midrule \endhead
+\bottomrule \endfoot
+T-ING-01--05 & Uji unit dijalankan ulang (\path{dat/uji_unit_5c.log}); surat mati pada dasbor. Berkas CSV contoh belum disertakan & LULUS\\
+T-MQTT-04 & Sesi yang sengaja diputus belum dilakukan & BELUM\\
+T-DB-01 & Indeks unik dibuat di \texttt{src/ingest.rs} & LULUS\\
+T-DB-02, 03 & \texttt{stat.json}, kueri, dan waktu eksekusi tidak ada & BELUM\\
+T-DSH-01 & Hanya keadaan hilang kontak yang terlihat & BELUM\\
+T-DSH-02 & Dasbor menyatakan versi dibaca dari telemetri & LULUS\\
+T-DSH-03 & Progres terlihat; deteksi mandek tidak ditunjukkan & BELUM\\
+T-OTS-01, 02 & Baru dengan perangkat tiruan; keluaran pemotong tidak ada & BELUM\\
+T-OTS-03 & Kampanye gagal tercatat (dasbor) & LULUS\\
+T-STA-01--03 & Belum ada data nyata & BELUM\\
+T-REP-01--03 & Skrip laporan tidak ada di arsip & BELUM\\
+T-SEC-01--04 & Skrip atau keluaran pemindaian tidak ada di arsip & BELUM\\
+\end{longtable}
+\end{small}

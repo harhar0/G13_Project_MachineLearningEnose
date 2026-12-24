@@ -1,0 +1,45 @@
+\part{Sisi Platform --- Kelas 5C Kelompok 3}
+Bagian ini merangkum laporan Kelas 5C (dicetak utuh pada lampiran) dan hasil pemeriksaan atas arsip kodenya.
+
+\section{Arsitektur dan Perangkat Lunak}
+Perangkat dan \textit{backend} tidak berhubungan langsung; semua lalu lintas melewati broker MQTT. \textit{Backend} ditulis dengan Rust (\texttt{actix-web}, \texttt{rumqttc}), menyimpan data di Azure Cosmos DB for MongoDB, dan dijalankan pada Azure Container Apps. Dasbor berupa situs statis di Netlify. Pola topiknya \path{iot5/{tenant}/{device_id}/{kategori}/{subtopik}}.
+
+\section{Penerimaan Data}
+Setiap muatan memuat sembilan medan bersama, termasuk \path{schema_version}, \path{msg_id}, \texttt{ts}, \path{ts_sync}, \texttt{mode}, dan \texttt{synthetic}. Urutan validasinya: ukuran (maksimum 4096 byte), JSON, versi skema, medan wajib dan tipe, kesesuaian \path{device_id} dengan topik, lalu aturan antarmedan. Muatan yang gagal disimpan utuh di koleksi surat mati beserta kode alasannya. Duplikat dicegah oleh indeks unik \texttt{(device\_id, msg\_id)} di basis data, bukan hanya oleh kode. Nilai di luar rentang tetap disimpan dan ditandai. Penghitung disimpan per perangkat per jam.
+
+\section{Layanan OTA}
+Registri firmware mencatat versi, kode versi unik, ukuran, dan SHA-256. Berkas disimpan per potongan 512~KB karena batas ukuran dokumen. Manifes dikirim per perangkat, lalu potongan Base64 (bawaan 1024 byte, jeda 50~ms). Perangkat yang tidak menjawab dicatat \texttt{OFFER\_TIMEOUT}, dan kampanye yang diam terlalu lama ditandai mandek. Hasil \texttt{ROLLED\_BACK} tidak dapat ditimpa oleh \texttt{CONFIRMED} yang datang sesudahnya. Operasi tulis mewajibkan token admin; tanpa token yang dikonfigurasi, permintaan ditolak.
+
+\section{Dasbor, Statistik, dan Laporan Otomatis}
+Dasbor memuat enam bagian: status perangkat (daring, luring terberitahu, hilang kontak), versi firmware dari telemetri, deret hasil inferensi, progres OTA, kesehatan penerimaan, dan alarm.
+
+Menurut laporan 5C, satu perintah menjalankan tujuh tahap: kueri, agregasi, statistik ke \texttt{stat.json}, gnuplot, pembuatan \texttt{nilai.tex}, pdfLaTeX tanpa \textit{shell escape}, dan hash PDF. Statistiknya meliputi interval Wilson untuk laju penolakan, uji chi-kuadrat dengan Cram\'er's $V$, uji Mann--Whitney dengan Cliff's $\delta$, dan koreksi Holm. Asumsi kemandirian antarpengamatan diakui kemungkinan dilanggar.
+
+\section{Adaptasi Cosmos DB}
+Pengurutan pada medan tanpa indeks ditolak layanan, sehingga daftar kecil diurutkan di program. Batas dokumen 2~MB diatasi dengan penyimpanan firmware per potongan.
+
+\section{Pengujian}
+\begin{table}[H]
+\centering\small
+\caption{Pengujian 5C dan status pemeriksaannya saat penyusunan.}
+\begin{tabularx}{\textwidth}{YL{3.4cm}L{5cm}}
+\toprule
+Pengujian & Hasil menurut 5C & Pemeriksaan ulang\\
+\midrule
+Uji unit \textit{backend} & 9/9 & Dijalankan ulang (\texttt{cargo test}): 9/9 lulus\\
+Uji unit \texttt{protokol5c} & 16/16 & Sumber tidak ada di arsip\\
+Uji platform ujung ke ujung & 51/51 & Skrip ada, tidak dijalankan ulang\\
+Uji dengan model 5A & 14/14 & Sumber tidak ada di arsip\\
+Uji penyuntikan templat & 7/7 & Skrip tidak ada di arsip\\
+Skrip 7 pesan di Azure & 1 sah, 1 duplikat, 5 ditolak & Tangkapan layar surat mati ada\\
+OTA ke perangkat tiruan di Azure & \texttt{CONFIRMED}, 5/5 potongan & Tangkapan layar ada\\
+\bottomrule
+\end{tabularx}
+\end{table}
+Keluaran uji unit disimpan pada \path{dat/uji_unit_5c.log}.
+
+\section{Kesesuaian Arsip dengan Laporan 5C}\label{sec:cek5c}
+Hash \texttt{main.rs} dan \texttt{ingest.rs} cocok dengan tabel metadata laporan 5C. Hash \texttt{ota.rs} dan \texttt{index.html} \textbf{tidak cocok}, dan ukurannya berbeda (29.102 banding 30.029 byte; 38.098 banding 41.255 byte). Artinya arsip bukan versi yang sama dengan yang dilaporkan. Berkas berikut juga dirujuk laporan tetapi tidak ada: \texttt{protokol5c}, \texttt{replay\_d1}, \path{jalankan_laporan.py}, \path{KONTRAK_v1.0.md}, dan \texttt{stat.json}. Klaim yang bergantung pada berkas tersebut ditandai [PERLU VERIFIKASI].
+
+\section{Keterbatasan Platform}
+Menurut 5C: pesan diproses satu per satu sehingga latensi membengkak saat lalu lintas padat; potongan OTA yang hilang tidak dikirim ulang; broker publik tanpa TLS dan tanpa pembatasan akses, sehingga OTA ke perangkat nyata belum aman; dan penghitung per jam belum memisahkan data sintetis. Belum ada uji dengan ESP32-S3 fisik.

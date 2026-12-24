@@ -1,0 +1,22 @@
+\section{Status Integrasi 5A--5C}
+Titik temu yang sudah ada adalah model D1. Program penerbit tiruan 5A (\texttt{kelas-a-sim}, bertanda sintetis, mode replay) mengirim 58 inferensi atas 12 kelas ke platform 5C di Azure, sebagaimana terlihat pada dasbor (Lampiran A). Sumber program tersebut tidak ada di arsip 5A yang diperiksa. Laporan 5C juga menyebut bahwa perangkat tiruannya, yang menjalankan \texttt{model.rs} milik 5A, menghasilkan 58/58 label sama dengan vektor acuan dan selisih skor maksimum $9{,}1\times10^{-4}$. Angka ini sejalan dengan hitungan pada Bagian I, tetapi keduanya bukan pengujian di papan.
+
+Papan fisik belum berbicara dengan platform. Modul jaringan, telemetri, dan OTA pada \texttt{firmware/} masih kosong, sedangkan \texttt{enose/} memakai topik ThingsBoard. Enam kampanye OTA ke \texttt{g07-b01} berakhir \texttt{OFFER\_TIMEOUT}, dan penyebabnya belum diselidiki.
+
+\begin{table}[H]
+\centering\small
+\caption{Matriks uji integrasi.}
+\begin{tabularx}{\textwidth}{lYl}
+\toprule
+Kode & Catatan & Status\\
+\midrule
+I1 & Kontrak belum ditandatangani kedua kelas; tidak ada berita acara & BELUM\\
+I2 & Belum ada sesi 30 menit dari papan & BELUM\\
+I3--I4 & OTA berhasil dan \textit{rollback} hanya dengan perangkat tiruan & BELUM\\
+I5 & Laporan otomatis belum dijalankan atas data nyata & BELUM\\
+I6 & Uji ketahanan belum dilakukan & BELUM\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Keputusan yang masih terbuka: alamat broker, kredensial dan TLS; nama \textit{tenant} dan format \path{device_id}; alasan \path{jembatan_berhenti} yang dipakai penerbit 5A tetapi belum ada di kontrak; definisi alarm aktif; serta rentang nilai sah.
